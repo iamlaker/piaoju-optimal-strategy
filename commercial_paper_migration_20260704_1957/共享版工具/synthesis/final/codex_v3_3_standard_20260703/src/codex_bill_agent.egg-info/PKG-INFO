@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: codex-bill-agent
+Version: 1.0.0.dev0
+Summary: 票据转贴现二级市场滚动优化智能体
+Requires-Python: >=3.11
+Requires-Dist: numpy>=1.26
+Requires-Dist: openpyxl>=3.1
+Requires-Dist: pandas>=2.2
+Requires-Dist: scipy>=1.11
+Requires-Dist: streamlit>=1.35
+Provides-Extra: test
+Requires-Dist: pytest>=8.0; extra == "test"
