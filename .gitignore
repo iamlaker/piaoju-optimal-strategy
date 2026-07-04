@@ -18,3 +18,7 @@ commercial_paper_migration_20260704_1957/共享版工具/synthesis/final/codex_v
 output/
 *.mps
 *.sol
+*.log
+
+# Generated standard-answer report folders
+commercial_paper_migration_20260704_1957/共享版工具/synthesis/final/codex_v3_3_standard_20260703/standard_answer/reports*/
