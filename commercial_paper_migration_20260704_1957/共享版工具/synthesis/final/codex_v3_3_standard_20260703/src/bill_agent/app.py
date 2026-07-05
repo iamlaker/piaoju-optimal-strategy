@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import subprocess
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Iterable
@@ -27,6 +29,14 @@ from bill_agent.config import (
 )
 from bill_agent.db import BillDatabase
 from bill_agent.domain import ObjectiveMode
+from bill_agent.jobs import (
+    JobSubmission,
+    SolverJob,
+    displayable_solver_jobs,
+    list_solver_jobs,
+    selected_job_paths,
+    submit_solver_job,
+)
 
 try:
     import altair as alt
@@ -105,13 +115,65 @@ def first_existing(paths: Iterable[Path]) -> Path:
     return paths[0]
 
 
+def selected_solver_job_dir() -> Path | None:
+    value = st.session_state.get("selected_solver_job_dir")
+    return Path(value) if value else None
+
+
+def solver_job_sort_key(job: SolverJob) -> str:
+    return job.finished_at or job.started_at or job.submitted_at or job.job_id
+
+
+def solver_job_group_key(job: SolverJob) -> str:
+    base = job.start_date or "-"
+    end = job.evaluation_end or "-"
+    horizon = f"{job.horizon_days}D" if job.horizon_days else "-"
+    return f"基准日 {base} / 收益测算日 {end} / 周期 {horizon}"
+
+
+def solver_job_label(job: SolverJob) -> str:
+    when = job.finished_at or job.started_at or job.submitted_at or "-"
+    return f"{when} / {job.status} / {job.job_id}"
+
+
+def current_solver_job(jobs: list[SolverJob]) -> SolverJob | None:
+    selected = selected_solver_job_dir()
+    if selected:
+        found = next((job for job in jobs if job.job_dir == selected), None)
+        if found:
+            return found
+    return jobs[0] if jobs else None
+
+
+def run_job_runner_command(job_dir: Path, command: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(APP_ROOT / "scripts" / "mindopt_job_runner.py"),
+            command,
+            "--job-dir",
+            str(job_dir),
+        ],
+        cwd=APP_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
 def standard_report_dir() -> Path:
     env = os.getenv("BILL_STANDARD_ANSWER_OUT")
     candidates: list[Path] = []
     if env:
         candidates.append(Path(env))
+    selected = selected_solver_job_dir()
+    if selected:
+        _db_path, report_dir = selected_job_paths(selected)
+        if report_dir:
+            candidates.append(report_dir)
     candidates.extend(
         [
+            APP_ROOT / "standard_answer" / "reports_181d_v2",
             APP_ROOT / "standard_answer" / "reports",
             WORKSPACE_ROOT / "Codex共享区" / "standard_answer_180d_20260703",
             WORKSPACE_ROOT / "standard_answer_180d_tmp",
@@ -125,8 +187,14 @@ def standard_db_path() -> Path:
     candidates: list[Path] = []
     if env:
         candidates.append(Path(env))
+    selected = selected_solver_job_dir()
+    if selected:
+        db_path, _report_dir = selected_job_paths(selected)
+        if db_path:
+            candidates.append(db_path)
     candidates.extend(
         [
+            APP_ROOT / "data" / "strategy_1231_v2_reimport_181d_solutiontarget1.sqlite",
             APP_ROOT / "data" / "strategy_1231_standard_answer.sqlite",
             APP_ROOT / "data" / "strategy_1231_base.sqlite",
             WORKSPACE_ROOT / "strategy_1231_standard_answer.sqlite",
@@ -180,6 +248,59 @@ def query_sqlite_cached(db_text: str, file_mtime_ns: int, sql: str) -> pd.DataFr
             return pd.read_sql_query(sql, conn)
     except Exception:
         return pd.DataFrame()
+
+
+@st.cache_data(show_spinner=False)
+def load_baseline_overview_from_db(
+    db_text: str,
+    file_mtime_ns: int,
+    baseline_date: date,
+) -> dict[str, float | str]:
+    del file_mtime_ns
+    db = Path(db_text)
+    if not db.exists():
+        return {**BASE_OVERVIEW, "数据源": "固定回退值"}
+    sql = """
+        SELECT remaining_face_value_cents, buy_rate, adjusted_maturity_date,
+               bill_weight, initial_fair_value_change_cents
+        FROM bills
+        WHERE buy_date <= ?
+          AND adjusted_maturity_date > ?
+    """
+    try:
+        with sqlite3.connect(db) as conn:
+            rows = conn.execute(
+                sql,
+                (baseline_date.isoformat(), baseline_date.isoformat()),
+            ).fetchall()
+    except Exception:
+        return {**BASE_OVERVIEW, "数据源": "固定回退值"}
+    total_yuan = sum(int(row[0]) for row in rows) / 100.0
+    if total_yuan <= 0:
+        return {**BASE_OVERVIEW, "数据源": "固定回退值"}
+    weighted_rate = (
+        sum((int(row[0]) / 100.0) * float(row[1]) for row in rows)
+        / total_yuan
+        * 100.0
+    )
+    weighted_days = (
+        sum(
+            (int(row[0]) / 100.0)
+            * (date.fromisoformat(str(row[2])) - baseline_date).days
+            for row in rows
+        )
+        / total_yuan
+    )
+    on_balance_rwa = sum((int(row[0]) / 100.0) * float(row[3]) for row in rows)
+    opening_unrealized = sum(int(row[4]) for row in rows) / 100.0
+    return {
+        "票据余额": total_yuan / YUAN_PER_YI,
+        "平均利率": weighted_rate,
+        "平均剩余天数": weighted_days,
+        "表内风险加权资产": on_balance_rwa / YUAN_PER_YI,
+        "期初浮盈": opening_unrealized / YUAN_PER_YI,
+        "数据源": "当前SQLite",
+    }
 
 
 def clean_numeric(series: pd.Series) -> pd.Series:
@@ -993,15 +1114,21 @@ def render_overview_page(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.Da
     run = load_standard_run()
     last = daily.iloc[-1]
     components = pnl_components(daily, include_cash=False)
+    baseline_overview = load_baseline_overview_from_db(
+        str(standard_db_path()),
+        mtime_ns(standard_db_path()),
+        BASE_DATE,
+    )
+    overview_source = str(baseline_overview.get("数据源", "当前SQLite"))
 
     st.markdown("#### 基准日总览")
     render_metric_row(
         [
-            ("基准日票据余额", amount_yi(BASE_OVERVIEW["票据余额"]), "用户确认的 2024/12/31 账面余额"),
-            ("风险加权资产占用", amount_yi(BASE_OVERVIEW["表内风险加权资产"]), "当前简化 RWA 权重口径"),
-            ("平均利率", pct(BASE_OVERVIEW["平均利率"]), "标准测算口径，票据利率以 % 展示"),
-            ("平均剩余天数", days(BASE_OVERVIEW["平均剩余天数"]), "按实际结清日口径近似展示"),
-            ("期初浮盈", amount_yi(BASE_OVERVIEW["期初浮盈"]), "期初公允价值变动合计"),
+            ("基准日票据余额", amount_yi(baseline_overview["票据余额"]), f"{overview_source}：买入日不晚于基准日且基准日未到期的票据余额"),
+            ("风险加权资产占用", amount_yi(baseline_overview["表内风险加权资产"]), f"{overview_source}：按票据 RWA 权重聚合"),
+            ("平均利率", pct(baseline_overview["平均利率"]), f"{overview_source}：按基准日票据余额加权"),
+            ("平均剩余天数", days(baseline_overview["平均剩余天数"]), f"{overview_source}：按调整到期日和余额加权"),
+            ("期初浮盈", amount_yi(baseline_overview["期初浮盈"]), f"{overview_source}：期初公允价值变动合计"),
         ],
         columns=5,
     )
@@ -1501,18 +1628,63 @@ def render_scenario_page(daily: pd.DataFrame) -> None:
     )
 
     st.subheader("状态查询与主动调批")
+    jobs = list_solver_jobs(APP_ROOT / "jobs")
+    current_job = current_solver_job(jobs)
     s1, s2, s3 = st.columns([1, 1, 1.2])
-    s1.metric("当前标准答案状态", "Optimal")
-    s2.metric("标准答案总耗时", "37.8 分钟")
+    s1.metric("当前任务状态", current_job.status if current_job else "无任务")
+    s2.metric("测算周期", f"{current_job.horizon_days}D" if current_job and current_job.horizon_days else "-")
     s3.metric("求解器", "MindOpt / IPM / 16 threads")
+    if current_job:
+        st.caption(solver_job_label(current_job))
     st.code(
-        "python scripts\\smoke_mindopt_model.py --days 180 --with-c2 --time-limit 14400",
+        "python scripts\\mindopt_job_runner.py start/status/finalize/diagnose-iis --job-dir jobs\\...",
         language="powershell",
     )
-    if st.button("提交跑批任务（展示版占位）", type="primary"):
-        st.info("展示版不直接启动长任务。生产部署时这里会写入任务队列，并返回任务编号、状态和日志链接。")
+    if st.button("提交后台跑批任务", type="primary"):
+        try:
+            save_runtime_config(config_database(), config)
+            timestamp = pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+            submission = JobSubmission(
+                database=APP_ROOT / "data" / "strategy_1231_v2_reimport.sqlite",
+                standard_db=APP_ROOT / "data" / f"strategy_1231_job_{timestamp}_{int(horizon_days)}d.sqlite",
+                report_dir=APP_ROOT / "standard_answer" / f"reports_job_{timestamp}_{int(horizon_days)}d",
+                horizon_days=int(horizon_days),
+                start_date=baseline_date.isoformat(),
+                evaluation_end=evaluation_end.isoformat(),
+            )
+            job = submit_solver_job(APP_ROOT, submission)
+            st.session_state["selected_solver_job_dir"] = str(job.job_dir)
+            st.success(f"已提交后台任务：{job.job_id}")
+        except Exception as exc:
+            st.error(f"提交后台任务失败：{exc}")
     if st.button("查询任务状态"):
-        st.success("标准答案已完成：Optimal。最近一次结果已固化到 standard_answer/reports。")
+        if current_job is None:
+            st.info("暂无任务。")
+        else:
+            st.info(f"{current_job.job_id}：{current_job.status}")
+    a1, a2 = st.columns(2)
+    if a1.button("固化当前任务结果"):
+        if current_job is None:
+            st.warning("请先选择一个任务。")
+        else:
+            completed = run_job_runner_command(current_job.job_dir, "finalize")
+            if completed.returncode == 0:
+                st.success("结果已写入 SQLite 并生成报表。")
+                st.code(completed.stdout, language="json")
+            else:
+                st.error("结果固化失败。")
+                st.code(completed.stderr or completed.stdout, language="text")
+    if a2.button("运行 IIS 冲突约束诊断"):
+        if current_job is None:
+            st.warning("请先选择一个任务。")
+        else:
+            completed = run_job_runner_command(current_job.job_dir, "diagnose-iis")
+            if completed.returncode == 0:
+                st.success("IIS 诊断完成。")
+                st.code(completed.stdout, language="json")
+            else:
+                st.error("IIS 诊断失败。")
+                st.code(completed.stderr or completed.stdout, language="text")
 
     st.subheader("最小松弛诊断模型（建议输出设计）")
     slack_design = pd.DataFrame(
@@ -1664,6 +1836,36 @@ def sidebar() -> str:
             "使用手册",
         ],
     )
+    st.sidebar.divider()
+    st.sidebar.markdown("#### 跑批任务")
+    all_jobs = list_solver_jobs(APP_ROOT / "jobs")
+    jobs = displayable_solver_jobs(all_jobs)
+    if jobs:
+        groups = list(dict.fromkeys(solver_job_group_key(job) for job in jobs))
+        current_job = current_solver_job(jobs) or jobs[0]
+        current_group = solver_job_group_key(current_job)
+        group_index = groups.index(current_group) if current_group in groups else 0
+        selected_group = st.sidebar.selectbox("情景分类", groups, index=group_index)
+        group_jobs = [job for job in jobs if solver_job_group_key(job) == selected_group]
+        labels = [solver_job_label(job) for job in group_jobs]
+        current_dir = str(current_job.job_dir)
+        current_index = next(
+            (
+                index
+                for index, job in enumerate(group_jobs)
+                if str(job.job_dir) == current_dir
+            ),
+            0,
+        )
+        selected_label = st.sidebar.selectbox("结果版本", labels, index=current_index)
+        selected_job = group_jobs[labels.index(selected_label)]
+        st.session_state["selected_solver_job_dir"] = str(selected_job.job_dir)
+        st.sidebar.caption(f"状态：`{selected_job.status}`")
+        if selected_job.horizon_days:
+            st.sidebar.caption(f"周期：`{selected_job.horizon_days}D`")
+        st.sidebar.caption(f"情景：`{solver_job_group_key(selected_job)}`")
+    else:
+        st.sidebar.caption("暂无历史任务，使用默认结果。")
     st.sidebar.divider()
     st.sidebar.markdown("#### 数据源")
     st.sidebar.caption(f"报告目录：`{standard_report_dir()}`")

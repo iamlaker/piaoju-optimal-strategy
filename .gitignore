@@ -16,6 +16,7 @@ commercial_paper_migration_20260704_1957/共享版工具/synthesis/final/codex_v
 
 # Local solver scratch/output
 output/
+**/jobs/
 *.mps
 *.sol
 *.log

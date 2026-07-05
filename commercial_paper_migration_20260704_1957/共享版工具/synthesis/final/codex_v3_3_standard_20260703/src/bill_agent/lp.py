@@ -947,6 +947,17 @@ class LPSolver:
                 -float(result.fun + model.objective_constant),
                 result=result,
             )
+        if self.method == "mindopt" or os.environ.get("BILL_SKIP_DIAGNOSTICS_ON_FAIL") == "1":
+            return LPSolution(
+                success=False,
+                status=int(result.status),
+                message=str(result.message),
+                objective=None,
+                buys={},
+                sells={},
+                holdings={},
+                cash={},
+            )
         if model.index.size >= 1_000_000:
             return LPSolution(
                 success=False,
@@ -982,7 +993,7 @@ class LPSolver:
                     "mindopt_executable",
                     os.environ.get(
                         "MINDOPT_EXECUTABLE",
-                        r"D:\mindopt\2.3.0\win64-x86\bin\mindopt.exe",
+                        r"D:\Program Files (x86)\mindopt\2.3.0\win64-x86\bin\mindopt.exe",
                     ),
                 )
             )
@@ -1026,13 +1037,23 @@ class LPSolver:
                 )
 
             env = os.environ.copy()
-            env.setdefault("MINDOPT_LICENSE_PATH", r"D:\mindopt")
+            env.setdefault("MINDOPT_LICENSE_PATH", r"D:\Program Files (x86)\mindopt")
+            extra_params = str(os.environ.get("MINDOPT_EXTRA_PARAMS", "")).split()
+            extra_names = {
+                param.split("=", 1)[0].strip().lower()
+                for param in extra_params
+            }
+            default_params = []
+            if "solutiontarget" not in extra_names:
+                default_params.append("SolutionTarget=1")
             command = [
                 str(executable),
                 str(mps_path),
                 f"MaxTime={timeout}",
                 f"NumThreads={threads}",
                 f"Method={method}",
+                *default_params,
+                *extra_params,
                 "LogToConsole=0",
                 "--enable_file_output",
             ]

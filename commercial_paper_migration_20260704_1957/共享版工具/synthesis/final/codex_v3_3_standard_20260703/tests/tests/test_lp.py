@@ -2,6 +2,8 @@ import unittest
 from datetime import date, timedelta
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from unittest.mock import patch
+import types
 
 from bill_agent.domain import BillType, ObjectiveMode, Source
 from bill_agent.calendar import BusinessCalendar
@@ -39,6 +41,45 @@ class LPTests(unittest.TestCase):
         self.assertEqual(status, "OPTIMAL")
         self.assertEqual(objective, -125.0)
         self.assertEqual(values.tolist(), [1.0, 0.0, 3.5, 0.0])
+
+    def test_mindopt_cli_defaults_to_primal_dual_solution_target(self):
+        current = date(2026, 6, 1)
+        model = LPBuilder().build(
+            LPInput(
+                dates=[current],
+                groups=[],
+                dr001={current: 0.0},
+                market_rates={},
+                constraints=ConstraintSchedule(total_scale={current: 0}),
+            )
+        )
+        command_seen = []
+
+        def fake_write(_model, path, _highspy):
+            path.write_text("NAME fake\n", encoding="utf-8")
+            return "ok"
+
+        def fake_run(command, **_kwargs):
+            command_seen.extend(command)
+            Path(command[1]).with_suffix(".sol").write_text(
+                "\n".join(["PROBLEM STATUS   : OPTIMAL", "VARIABLES", "CONSTRAINTS"]),
+                encoding="utf-8",
+            )
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with TemporaryDirectory() as folder:
+            executable = Path(folder) / "mindopt.exe"
+            executable.write_text("", encoding="utf-8")
+            with patch.dict("sys.modules", {"highspy": types.SimpleNamespace()}):
+                with patch.object(LPSolver, "_write_highs_mps", side_effect=fake_write):
+                    with patch("bill_agent.lp.subprocess.run", side_effect=fake_run):
+                        result = LPSolver(
+                            method="mindopt",
+                            options={"mindopt_executable": str(executable)},
+                        )._solve_mindopt(model)
+
+        self.assertTrue(result.success, result.message)
+        self.assertIn("SolutionTarget=1", command_seen)
 
     def test_q005_objective_is_algebraically_equal_to_explicit_cost(self):
         current = date(2026, 6, 1)
