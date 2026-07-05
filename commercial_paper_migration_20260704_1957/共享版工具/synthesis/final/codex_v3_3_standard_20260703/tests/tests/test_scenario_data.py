@@ -113,7 +113,7 @@ class ScenarioDataTests(unittest.TestCase):
         self.assertEqual(first_trade, "2025-01-02")
         self.assertGreater(summary.actual_strategy_trade_rows, 0)
         self.assertEqual(totals["cnt"], summary.actual_strategy_trade_rows)
-        self.assertLess(totals["face_value_cents"], money_to_cents(8_000_000))
+        self.assertLess(totals["face_value_cents"], money_to_cents(25_000_000))
         self.assertGreaterEqual(totals["min_buy_rate"], 0.0)
         self.assertLess(totals["max_buy_rate"], 0.05)
 

@@ -302,43 +302,63 @@ def _actual_strategy_trade_rows(
     finally:
         connection.close()
 
+    if not rows:
+        return []
+
+    donor_by_date: dict[date, list] = {}
+    for row in rows:
+        donor_by_date.setdefault(date.fromisoformat(row["buy_date"]), []).append(row)
+    donor_dates = sorted(donor_by_date)
+
     rng = random.Random(config.seed + 97)
     output = []
-    for index, row in enumerate(rows):
-        buy_date = date.fromisoformat(row["buy_date"])
-        trade_date = max(buy_date, config.trade_start_date)
-        if trade_date > config.end_date:
-            continue
-        amount_factor = min(1.08, max(0.92, 1.0 + rng.uniform(-0.055, 0.055)))
-        amount_cents = max(1, round(int(row["face_value_cents"]) * amount_factor))
-        rate_shift = rng.uniform(-0.00012, 0.00012)
-        buy_rate = max(0.0, round(float(row["buy_rate"]) + rate_shift, 6))
-        trade_id = _stable_id(
-            config.scenario_id,
-            str(index),
-            str(row["id"]),
-            trade_date.isoformat(),
-        )
-        output.append(
-            (
-                trade_id,
+    for day_index, trade_date in enumerate(_days(config.trade_start_date, config.end_date)):
+        template_date = donor_dates[day_index % len(donor_dates)]
+        shift_days = (trade_date - template_date).days
+        for row_index, row in enumerate(donor_by_date[template_date]):
+            amount_factor = min(1.08, max(0.92, 1.0 + rng.uniform(-0.055, 0.055)))
+            amount_cents = max(1, round(int(row["face_value_cents"]) * amount_factor))
+            rate_shift = rng.uniform(-0.00012, 0.00012)
+            buy_rate = max(0.0, round(float(row["buy_rate"]) + rate_shift, 6))
+            contractual = date.fromisoformat(row["contractual_maturity_date"]) + timedelta(days=shift_days)
+            adjusted = date.fromisoformat(row["adjusted_maturity_date"]) + timedelta(days=shift_days)
+            if adjusted <= trade_date:
+                remaining_days = max(
+                    30,
+                    (date.fromisoformat(row["adjusted_maturity_date"]) - template_date).days,
+                )
+                adjusted = trade_date + timedelta(days=remaining_days)
+                contractual = adjusted
+            trade_id = _stable_id(
                 config.scenario_id,
-                config.as_of_date.isoformat(),
+                str(day_index),
+                str(row_index),
+                str(row["id"]),
                 trade_date.isoformat(),
-                "buy",
-                int(row["project_code"]),
-                row["source"],
-                row["bill_type"],
-                amount_cents,
-                buy_rate,
-                row["issue_date"],
-                row["contractual_maturity_date"],
-                row["adjusted_maturity_date"],
-                int(row["is_key_sector"]),
-                float(row["bill_weight"]),
-                f"simulated_actual_strategy:donor_bill={row['id']}",
             )
-        )
+            output.append(
+                (
+                    trade_id,
+                    config.scenario_id,
+                    config.as_of_date.isoformat(),
+                    trade_date.isoformat(),
+                    "buy",
+                    int(row["project_code"]),
+                    row["source"],
+                    row["bill_type"],
+                    amount_cents,
+                    buy_rate,
+                    _shift_iso_date(row["issue_date"], shift_days),
+                    contractual.isoformat(),
+                    adjusted.isoformat(),
+                    int(row["is_key_sector"]),
+                    float(row["bill_weight"]),
+                    (
+                        "simulated_actual_strategy:"
+                        f"template_date={template_date.isoformat()};donor_bill={row['id']}"
+                    ),
+                )
+            )
     return output
 
 
@@ -436,6 +456,12 @@ def _noise_amplitude_for(rate_type: str) -> float:
 def _stable_id(*parts: str) -> str:
     payload = "|".join(parts).encode("utf-8")
     return "AST" + hashlib.sha256(payload).hexdigest()[:24].upper()
+
+
+def _shift_iso_date(value: str | None, shift_days: int) -> str | None:
+    if not value:
+        return None
+    return (date.fromisoformat(value) + timedelta(days=shift_days)).isoformat()
 
 
 def _export_query(
