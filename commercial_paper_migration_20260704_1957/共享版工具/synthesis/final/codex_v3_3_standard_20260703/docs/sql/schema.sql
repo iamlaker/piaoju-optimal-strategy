@@ -1,5 +1,3 @@
--- SQLite schema for bill_agent database.
--- Source: src/bill_agent/db.py SCHEMA_SQL
 
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
@@ -192,6 +190,50 @@ CREATE TABLE IF NOT EXISTS actual_daily_balances (
 );
 CREATE INDEX IF NOT EXISTS idx_actual_balances_date
 ON actual_daily_balances(balance_date);
+
+CREATE TABLE IF NOT EXISTS scenario_rate_paths (
+    scenario_id TEXT NOT NULL,
+    as_of_date TEXT NOT NULL,
+    path_kind TEXT NOT NULL CHECK(path_kind IN ('actual','forecast')),
+    rate_date TEXT NOT NULL,
+    rate_type TEXT NOT NULL CHECK(rate_type IN ('TRANSFER','DR001','NCD')),
+    tenor TEXT NOT NULL DEFAULT '',
+    rate_value REAL NOT NULL CHECK(rate_value >= 0),
+    source_note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(
+        scenario_id, as_of_date, path_kind, rate_date, rate_type, tenor
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_scenario_rate_paths_lookup
+ON scenario_rate_paths(scenario_id, path_kind, rate_date);
+
+CREATE TABLE IF NOT EXISTS actual_strategy_trades (
+    strategy_id TEXT NOT NULL,
+    trade_id TEXT NOT NULL,
+    scenario_id TEXT NOT NULL,
+    as_of_date TEXT NOT NULL,
+    trade_date TEXT NOT NULL,
+    trade_type TEXT NOT NULL CHECK(trade_type IN ('buy','sell')),
+    project_code INTEGER NOT NULL
+        CHECK(project_code IN (12501,12502,12505,12506,12601,12602)),
+    source TEXT NOT NULL CHECK(source IN ('direct','transfer')),
+    bill_type TEXT NOT NULL CHECK(bill_type IN ('silver','commercial')),
+    face_value_cents INTEGER NOT NULL CHECK(face_value_cents > 0),
+    buy_rate REAL NOT NULL CHECK(buy_rate >= 0),
+    issue_date TEXT,
+    contractual_maturity_date TEXT NOT NULL,
+    adjusted_maturity_date TEXT NOT NULL,
+    is_key_sector INTEGER NOT NULL CHECK(is_key_sector IN (0,1)),
+    bill_weight REAL NOT NULL CHECK(bill_weight >= 0),
+    source_note TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(strategy_id, trade_id),
+    CHECK(adjusted_maturity_date >= contractual_maturity_date),
+    CHECK(trade_date < adjusted_maturity_date)
+);
+CREATE INDEX IF NOT EXISTS idx_actual_strategy_trades_scenario
+ON actual_strategy_trades(scenario_id, trade_date);
 
 CREATE TABLE IF NOT EXISTS quarantine (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

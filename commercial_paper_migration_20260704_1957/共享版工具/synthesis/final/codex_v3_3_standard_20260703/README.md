@@ -81,3 +81,14 @@ python scripts\build_standard_answer_report.py
 - `docs/UI_REDESIGN_AND_PERFORMANCE_PLAN.md`：基于 ui-ux-pro-max 方法论的 UI 重设计方案与加载速度优化方法论。
 - `docs/UI_IMPLEMENTATION_TASKS.md`：可直接拆给后续 Agent 的实现任务清单。
 
+## 7. Scenario comparison data
+
+- `scenario_rate_paths` stores actual and simulated forecast paths for
+  `TRANSFER`, `DR001`, and `NCD` rates under one scenario id.
+- `actual_strategy_trades` stores placeholder actual-strategy trade ledgers
+  shaped like passive direct/passive transfer purchase rows. Replace these
+  rows after real transaction ledgers are uploaded.
+- `scripts/generate_scenario_simulation.py` populates
+  `baseline_20241231_actual_vs_forecast` for 2025-01-01 through 2026-05-31.
+  Trades start on 2025-01-02 because 2025-01-01 is not executable.
+
