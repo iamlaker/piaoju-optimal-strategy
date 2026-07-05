@@ -2064,7 +2064,7 @@ def clean_daily_view(daily: pd.DataFrame) -> pd.DataFrame:
             "cum_cash_interest_income": clean_numeric(daily.iloc[:, 23]),
             "cum_cash_interest_expense": clean_numeric(daily.iloc[:, 24]),
             "cum_total_return": clean_numeric(daily.iloc[:, 25]),
-            "cum_bill_interest_expense": clean_numeric(daily.iloc[:, 26]),
+            "cum_bill_interest_expense": clean_numeric(daily.iloc[:, 19]),
             "daily_total_return": clean_numeric(daily.iloc[:, 27]),
         }
     )

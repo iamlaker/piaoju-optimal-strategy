@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
+from bill_agent.app import clean_daily_view, load_daily_summary
 from bill_agent.db import BillDatabase
 
 
@@ -13,6 +14,21 @@ APP = Path(__file__).parents[2] / "src" / "bill_agent" / "app.py"
 
 
 class StreamlitAppTests(unittest.TestCase):
+    def test_clean_daily_view_uses_cumulative_bill_interest_expense(self):
+        daily = load_daily_summary()
+        cleaned = clean_daily_view(daily)
+
+        self.assertAlmostEqual(
+            cleaned.iloc[-1]["cum_bill_interest_expense"],
+            daily.iloc[-1, 19],
+            places=6,
+        )
+        self.assertNotAlmostEqual(
+            cleaned.iloc[-1]["cum_bill_interest_expense"],
+            daily.iloc[-1, 26],
+            places=6,
+        )
+
     def test_future_overview_default_page_renders(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "overview.sqlite"
