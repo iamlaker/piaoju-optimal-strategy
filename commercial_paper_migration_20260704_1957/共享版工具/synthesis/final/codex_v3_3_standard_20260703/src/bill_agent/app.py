@@ -82,17 +82,17 @@ BALANCE_FILE = "180天满血标准答案_每日产品期限余额.csv"
 DETAIL_FILE = "180天满血标准答案_逐日操作明细.csv"
 REPORT_FILE = "180天满血标准答案综合收益报告.md"
 
-CHART_BG = "#f7efe2"
-PAPER_BG = "#efe8dc"
-PANEL_BG = "#fbf5e8"
-GRID = "#ded2bf"
-TEXT = "#142033"
-MUTED = "#667085"
-JADE = "#13b89a"
-AMBER = "#f2a93b"
-BLUE = "#65a9ff"
-RED = "#e06f5f"
-PURPLE = "#a78bfa"
+CHART_BG = "#fbfcfd"
+PAPER_BG = "#f3f6f7"
+PANEL_BG = "#ffffff"
+GRID = "#dfe5ea"
+TEXT = "#1f2933"
+MUTED = "#7a8594"
+JADE = "#4f9a77"
+AMBER = "#d89a35"
+BLUE = "#6f9fcf"
+RED = "#d66d63"
+PURPLE = "#8d83c9"
 
 
 def find_workspace_root() -> Path:
@@ -846,12 +846,12 @@ def inject_css() -> None:
         <style>
         :root {{
             --paper: {PAPER_BG};
-            --panel: #fffaf0;
+            --panel: {PANEL_BG};
             --ink: #17202d;
             --muted: #667085;
-            --line: #d8d0bd;
+            --line: #e4e9ed;
             --chart: {CHART_BG};
-            --nav: #e8dfcf;
+            --nav: #eef2f3;
             --jade: {JADE};
             --amber: {AMBER};
             --blue: {BLUE};
@@ -862,9 +862,9 @@ def inject_css() -> None:
         #MainMenu, footer, header [data-testid="stToolbar"], .stDeployButton {{ visibility: hidden; display: none; }}
         section[data-testid="stSidebar"] {{
             background:
-              linear-gradient(180deg, #fbf5e8 0%, #eee4d4 100%),
+              linear-gradient(180deg, #f8fafb 0%, #eef2f3 100%),
               repeating-linear-gradient(0deg, rgba(20,32,51,.035) 0, rgba(20,32,51,.035) 1px, transparent 1px, transparent 28px);
-            border-right: 1px solid #d6c8ad;
+            border-right: 1px solid #dfe5ea;
         }}
         section[data-testid="stSidebar"] * {{ color: #142033 !important; }}
         h1, h2, h3 {{ letter-spacing: -0.035em; color: var(--ink); }}
@@ -872,7 +872,7 @@ def inject_css() -> None:
         h2 {{ font-size: 1.28rem !important; margin-top: 1.2rem !important; }}
         h3 {{ font-size: 1.04rem !important; }}
         div[data-testid="stMetric"] {{
-            background: linear-gradient(180deg, rgba(255,250,240,.98), rgba(247,239,223,.94));
+            background: linear-gradient(180deg, rgba(255,255,255,.99), rgba(250,252,253,.96));
             border: 1px solid var(--line);
             border-radius: 18px;
             padding: .72rem .9rem;
@@ -891,14 +891,14 @@ def inject_css() -> None:
         .hero {{
             position: relative;
             overflow: hidden;
-            border: 1px solid #d6c8ad;
+            border: 1px solid #e4e9ed;
             background:
               radial-gradient(circle at 86% -20%, rgba(19,184,154,.16), rgba(19,184,154,0) 38%),
-              linear-gradient(135deg, #fffaf0 0%, #f4ead9 100%);
+              linear-gradient(135deg, #ffffff 0%, #f6f9fa 100%);
             color: #142033;
             border-radius: 24px;
             padding: .85rem 1.1rem;
-            box-shadow: 0 18px 44px rgba(97, 75, 43, .10);
+            box-shadow: 0 18px 44px rgba(31, 41, 55, .075);
             margin-bottom: .75rem;
         }}
         .hero:after {{
@@ -909,15 +909,15 @@ def inject_css() -> None:
             width: 310px;
             height: 310px;
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(242,169,59,.18), rgba(242,169,59,0) 65%);
+            background: radial-gradient(circle, rgba(79,154,119,.11), rgba(79,154,119,0) 65%);
         }}
         .hero-kicker {{ color: #4c6f72; font-size: .66rem; letter-spacing: .16em; font-weight: 800; text-transform: uppercase; }}
         .hero-title {{ color: #142033; font-size: 1.35rem; font-weight: 850; margin: .12rem 0; }}
         .hero-copy {{ color: #526071; max-width: 980px; line-height: 1.45; font-size: .88rem; }}
         .signal-row {{ display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .55rem; }}
         .signal {{
-            border: 1px solid #d8c8ad;
-            background: rgba(255,250,240,.74);
+            border: 1px solid #e4e9ed;
+            background: rgba(255,255,255,.78);
             border-radius: 999px;
             padding: .22rem .55rem;
             color: #536273;
@@ -925,12 +925,12 @@ def inject_css() -> None:
         }}
         .signal strong {{ color: #142033; }}
         .mini-card {{
-            border: 1px solid #d8c8ad;
-            background: linear-gradient(180deg, rgba(255,250,240,.96), rgba(247,239,223,.90));
+            border: 1px solid #e4e9ed;
+            background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(250,252,253,.94));
             border-radius: 16px;
             padding: .62rem .72rem;
             margin-bottom: .55rem;
-            box-shadow: 0 10px 26px rgba(97, 75, 43, .06);
+            box-shadow: 0 10px 26px rgba(31,41,55,.055);
         }}
         .mini-title {{
             color: #667085;
@@ -951,22 +951,22 @@ def inject_css() -> None:
             color: #344054;
             font-size: .82rem;
             padding: .18rem 0;
-            border-bottom: 1px dashed rgba(216,200,173,.68);
+            border-bottom: 1px dashed rgba(223,229,234,.9);
         }}
         .mini-line:last-child {{ border-bottom: none; }}
         .mini-muted {{ color: #667085; font-size: .76rem; line-height: 1.4; margin-top: .18rem; }}
         .chart-card {{
             background: {CHART_BG};
-            border: 1px solid #d6c8ad;
+            border: 1px solid #e4e9ed;
             border-radius: 20px;
             padding: .8rem .9rem .55rem .9rem;
-            box-shadow: 0 16px 38px rgba(97, 75, 43, .08);
+            box-shadow: 0 16px 38px rgba(31,41,55,.065);
         }}
         .chart-card h3 {{ color: #142033 !important; margin-top: .1rem !important; }}
         .chart-card .section-note {{ color: #667085; }}
         .note-card {{
             border: 1px solid var(--line);
-            background: rgba(255,250,240,.92);
+            background: rgba(255,255,255,.94);
             border-radius: 18px;
             padding: .85rem .95rem;
             color: #4b5563;
@@ -986,7 +986,7 @@ def inject_css() -> None:
         }}
         .stTabs [data-baseweb="tab-list"] {{ gap: .4rem; }}
         .stTabs [data-baseweb="tab"] {{
-            background: rgba(255,250,240,.68);
+            background: rgba(255,255,255,.78);
             border-radius: 999px;
             border: 1px solid var(--line);
             padding: .38rem .8rem;
@@ -996,13 +996,13 @@ def inject_css() -> None:
             grid-template-columns: minmax(0, 1fr) auto;
             gap: 1rem;
             align-items: center;
-            border: 1px solid #d8d0bd;
+            border: 1px solid #e4e9ed;
             background:
-              radial-gradient(circle at 88% -10%, rgba(19,184,154,.15), rgba(19,184,154,0) 36%),
-              linear-gradient(135deg, rgba(255,255,255,.96), rgba(246,250,247,.92));
+              radial-gradient(circle at 88% -10%, rgba(79,154,119,.10), rgba(79,154,119,0) 36%),
+              linear-gradient(135deg, rgba(255,255,255,.98), rgba(249,251,252,.96));
             border-radius: 18px;
             padding: 1rem 1.15rem;
-            box-shadow: 0 14px 34px rgba(31,41,55,.07);
+            box-shadow: 0 14px 34px rgba(31,41,55,.055);
             margin-bottom: .85rem;
         }}
         .new-hero h1 {{
@@ -1016,7 +1016,7 @@ def inject_css() -> None:
             line-height: 1.5;
         }}
         .eyebrow {{
-            color: #4f9a77;
+            color: {JADE};
             font-size: .72rem;
             letter-spacing: .12em;
             font-weight: 800;
@@ -1027,8 +1027,8 @@ def inject_css() -> None:
             gap: .45rem;
         }}
         .status-stack span {{
-            background: rgba(255,255,255,.76);
-            border: 1px solid #dfe7e1;
+            background: rgba(255,255,255,.86);
+            border: 1px solid #e4e9ed;
             border-radius: 12px;
             padding: .42rem .58rem;
             color: #667085;
@@ -1052,11 +1052,11 @@ def inject_css() -> None:
         }}
         .kpi-tile {{
             min-height: 104px;
-            border: 1px solid #dfe7e1;
-            background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(246,250,247,.92));
-            border-radius: 16px;
+            border: 1px solid #e4e9ed;
+            background: linear-gradient(145deg, rgba(255,255,255,1), rgba(250,252,253,.96));
+            border-radius: 14px;
             padding: .76rem .82rem;
-            box-shadow: 0 12px 28px rgba(31,41,55,.055);
+            box-shadow: 0 10px 26px rgba(31,41,55,.052);
             overflow: hidden;
         }}
         .kpi-label {{
@@ -1065,7 +1065,7 @@ def inject_css() -> None:
             font-weight: 720;
         }}
         .kpi-value {{
-            color: #4f9a77;
+            color: {JADE};
             font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif;
             font-size: 1.42rem;
             font-weight: 850;
