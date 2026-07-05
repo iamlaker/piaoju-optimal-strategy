@@ -991,6 +991,118 @@ def inject_css() -> None:
             border: 1px solid var(--line);
             padding: .38rem .8rem;
         }}
+        .new-hero {{
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            gap: 1rem;
+            align-items: center;
+            border: 1px solid #d8d0bd;
+            background:
+              radial-gradient(circle at 88% -10%, rgba(19,184,154,.15), rgba(19,184,154,0) 36%),
+              linear-gradient(135deg, rgba(255,255,255,.96), rgba(246,250,247,.92));
+            border-radius: 18px;
+            padding: 1rem 1.15rem;
+            box-shadow: 0 14px 34px rgba(31,41,55,.07);
+            margin-bottom: .85rem;
+        }}
+        .new-hero h1 {{
+            margin: .08rem 0 .24rem 0;
+            font-size: 1.62rem !important;
+            letter-spacing: 0;
+        }}
+        .new-hero p {{
+            color: #667085;
+            margin: 0;
+            line-height: 1.5;
+        }}
+        .eyebrow {{
+            color: #4f9a77;
+            font-size: .72rem;
+            letter-spacing: .12em;
+            font-weight: 800;
+        }}
+        .status-stack {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(120px, auto));
+            gap: .45rem;
+        }}
+        .status-stack span {{
+            background: rgba(255,255,255,.76);
+            border: 1px solid #dfe7e1;
+            border-radius: 12px;
+            padding: .42rem .58rem;
+            color: #667085;
+            font-size: .78rem;
+            white-space: nowrap;
+        }}
+        .status-stack strong {{
+            display: block;
+            color: #17202d;
+            font-size: .92rem;
+            margin-top: .1rem;
+        }}
+        .kpi-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: .72rem;
+            margin: .72rem 0 .95rem 0;
+        }}
+        .kpi-grid.tight {{
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        }}
+        .kpi-tile {{
+            min-height: 104px;
+            border: 1px solid #dfe7e1;
+            background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(246,250,247,.92));
+            border-radius: 16px;
+            padding: .76rem .82rem;
+            box-shadow: 0 12px 28px rgba(31,41,55,.055);
+            overflow: hidden;
+        }}
+        .kpi-label {{
+            color: #778195;
+            font-size: .76rem;
+            font-weight: 720;
+        }}
+        .kpi-value {{
+            color: #4f9a77;
+            font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif;
+            font-size: 1.42rem;
+            font-weight: 850;
+            line-height: 1.2;
+            margin-top: .2rem;
+            word-break: break-word;
+        }}
+        .kpi-note {{
+            color: #667085;
+            font-size: .76rem;
+            line-height: 1.35;
+            margin-top: .26rem;
+        }}
+        .compact {{
+            padding-top: .54rem;
+            padding-bottom: .54rem;
+        }}
+        @media (max-width: 920px) {{
+            .new-hero {{
+                grid-template-columns: 1fr;
+            }}
+            .status-stack {{
+                grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+            }}
+            .block-container {{
+                padding-left: .75rem;
+                padding-right: .75rem;
+            }}
+        }}
+        @media (max-width: 620px) {{
+            .kpi-grid {{
+                grid-template-columns: 1fr;
+            }}
+            .new-hero h1 {{
+                font-size: 1.32rem !important;
+            }}
+        }}
         </style>
         """,
         unsafe_allow_html=True,
@@ -1820,22 +1932,660 @@ def render_manual_page() -> None:
     )
 
 
+def clean_daily_view(daily: pd.DataFrame) -> pd.DataFrame:
+    if daily.empty:
+        return pd.DataFrame()
+    output = pd.DataFrame(
+        {
+            "date": pd.to_datetime(daily.iloc[:, 0]),
+            "active_buy": clean_numeric(daily.iloc[:, 1]),
+            "passive_direct": clean_numeric(daily.iloc[:, 2]),
+            "passive_transfer_commercial": clean_numeric(daily.iloc[:, 3]),
+            "transfer_sell": clean_numeric(daily.iloc[:, 4]),
+            "balance": clean_numeric(daily.iloc[:, 5]),
+            "daily_interest_income_wan": clean_numeric(daily.iloc[:, 6]),
+            "daily_interest_expense_wan": clean_numeric(daily.iloc[:, 8]),
+            "daily_non_interest_wan": clean_numeric(daily.iloc[:, 10]),
+            "daily_fv_change_wan": clean_numeric(daily.iloc[:, 11]),
+            "date_label": daily.iloc[:, 18].astype(str),
+            "cum_interest_income": clean_numeric(daily.iloc[:, 20]),
+            "cum_spread": clean_numeric(daily.iloc[:, 21]),
+            "cum_fv_change": clean_numeric(daily.iloc[:, 22]),
+            "cum_total_return": clean_numeric(daily.iloc[:, 25]),
+            "daily_total_return": clean_numeric(daily.iloc[:, 27]),
+        }
+    )
+    output["net_operation"] = (
+        output["active_buy"]
+        + output["passive_direct"]
+        + output["passive_transfer_commercial"]
+        - output["transfer_sell"]
+    )
+    return output
+
+
+def clean_flow_view(flow: pd.DataFrame) -> pd.DataFrame:
+    if flow.empty:
+        return pd.DataFrame()
+    return pd.DataFrame(
+        {
+            "date": pd.to_datetime(flow.iloc[:, 0]),
+            "source": flow.iloc[:, 1].astype(str),
+            "bill_type": flow.iloc[:, 2].astype(str),
+            "product": flow.iloc[:, 3].astype(str),
+            "tenor": flow.iloc[:, 4].astype(str),
+            "buy": clean_numeric(flow.iloc[:, 5]),
+            "buy_rate": clean_numeric(flow.iloc[:, 6]),
+            "maturity": clean_numeric(flow.iloc[:, 7]),
+            "maturity_rate": clean_numeric(flow.iloc[:, 8]),
+            "sell": clean_numeric(flow.iloc[:, 9]),
+            "sell_rate": clean_numeric(flow.iloc[:, 10]),
+            "market_rate": clean_numeric(flow.iloc[:, 11]),
+            "date_label": flow.iloc[:, 12].astype(str),
+            "product_short": flow.iloc[:, 13].astype(str),
+            "tenor_order": clean_numeric(flow.iloc[:, 14]).fillna(999).astype(int),
+        }
+    )
+
+
+def clean_balance_view(balance: pd.DataFrame) -> pd.DataFrame:
+    if balance.empty:
+        return pd.DataFrame()
+    return pd.DataFrame(
+        {
+            "date": pd.to_datetime(balance.iloc[:, 0]),
+            "source": balance.iloc[:, 1].astype(str),
+            "bill_type": balance.iloc[:, 2].astype(str),
+            "product": balance.iloc[:, 3].astype(str),
+            "tenor": balance.iloc[:, 4].astype(str),
+            "balance": clean_numeric(balance.iloc[:, 5]),
+            "avg_rate": clean_numeric(balance.iloc[:, 6]),
+            "date_label": balance.iloc[:, 7].astype(str),
+            "product_short": balance.iloc[:, 8].astype(str),
+            "tenor_order": clean_numeric(balance.iloc[:, 9]).fillna(999).astype(int),
+            "rwa": clean_numeric(balance.iloc[:, 10]),
+            "remaining_days": clean_numeric(balance.iloc[:, 11]),
+        }
+    )
+
+
+def future_status_context() -> tuple[str, str, str, str, str]:
+    run = load_standard_run()
+    job_dir = selected_solver_job_dir()
+    jobs = list_solver_jobs(APP_ROOT / "jobs")
+    job = current_solver_job(jobs)
+    status = job.status if job else ("OPTIMAL" if not run.empty else "UNKNOWN")
+    horizon = f"{job.horizon_days}D" if job and job.horizon_days else "181D"
+    objective = "-"
+    if not run.empty:
+        objective = amount_yi(standard_objective_yi(run))
+    version = job.job_id if job else (job_dir.name if job_dir else "standard-answer")
+    return (
+        BASE_DATE.strftime("%Y-%m-%d"),
+        STANDARD_EVALUATION_END.strftime("%Y-%m-%d"),
+        status,
+        horizon,
+        f"{version} / {objective}",
+    )
+
+
+def baseline_metric_values(baseline: dict[str, float | str]) -> dict[str, float]:
+    values = [value for value in baseline.values() if isinstance(value, (int, float))]
+    while len(values) < 5:
+        values.append(0.0)
+    return {
+        "balance": float(values[0]),
+        "avg_rate": float(values[1]),
+        "avg_days": float(values[2]),
+        "rwa": float(values[3]),
+        "opening_fv": float(values[4]),
+    }
+
+
+def metric_tile(label: str, value: str, note: str = "") -> str:
+    return (
+        '<div class="kpi-tile">'
+        f'<div class="kpi-label">{label}</div>'
+        f'<div class="kpi-value">{value}</div>'
+        f'<div class="kpi-note">{note}</div>'
+        '</div>'
+    )
+
+
+def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.DataFrame) -> None:
+    d = clean_daily_view(daily)
+    b = clean_balance_view(balance)
+    if d.empty:
+        st.warning("未找到策略结果数据。")
+        return
+    baseline_date, target_date, status, horizon, version = future_status_context()
+    baseline = load_baseline_overview_from_db(
+        str(standard_db_path()),
+        mtime_ns(standard_db_path()),
+        BASE_DATE,
+    )
+    baseline_values = baseline_metric_values(baseline)
+    last = d.iloc[-1]
+    terminal_rwa_value = 0.0
+    if not b.empty:
+        latest_balance = b[b["date"].dt.date == b["date"].max().date()]
+        terminal_rwa_value = float(latest_balance["rwa"].sum())
+
+    st.markdown(
+        f"""
+        <div class="new-hero">
+          <div>
+            <div class="eyebrow">站在现在看未来</div>
+            <h1>票据策略驾驶舱</h1>
+            <p>从基准日资产底盘出发，跟踪未来经营路线、近端交易动作、约束状态和收益归因。</p>
+          </div>
+          <div class="status-stack">
+            <span>基准日 <strong>{baseline_date}</strong></span>
+            <span>测算目标日 <strong>{target_date}</strong></span>
+            <span>求解 <strong>{status}</strong></span>
+            <span>周期 <strong>{horizon}</strong></span>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="kpi-grid">'
+        + metric_tile("基准日余额", amount_yi(baseline_values["balance"]), "静态底盘")
+        + metric_tile("基准日 RWA", amount_yi(baseline_values["rwa"]), "表内风险加权资产")
+        + metric_tile("目标日余额", amount_yi(last["balance"]), "策略路径终点")
+        + metric_tile("综合收益", amount_yi(last["cum_total_return"]), version)
+        + metric_tile("期末 RWA", amount_yi(terminal_rwa_value), "简化口径")
+        + metric_tile("平均利率", pct(baseline_values["avg_rate"]), "基准日加权")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    left, right = st.columns([1.58, 1.0])
+    with left:
+        st.markdown('<div class="chart-card"><h3>未来经营路线总览</h3>', unsafe_allow_html=True)
+        render_future_route_chart(d)
+        st.markdown("</div>", unsafe_allow_html=True)
+    with right:
+        st.markdown("### 最近 3 天交易策略")
+        render_action_preview(d.head(3))
+        st.markdown("### 本周经营策略")
+        render_week_strategy(d.head(7))
+
+    bottom_left, bottom_right = st.columns([0.9, 1.35])
+    with bottom_left:
+        st.markdown('<div class="chart-card"><h3>收益情况</h3>', unsafe_allow_html=True)
+        render_clean_income_chart(d)
+        st.markdown("</div>", unsafe_allow_html=True)
+    with bottom_right:
+        st.markdown("### 未来每天怎么做")
+        preview = d[
+            [
+                "date_label",
+                "active_buy",
+                "passive_direct",
+                "passive_transfer_commercial",
+                "transfer_sell",
+                "balance",
+                "daily_total_return",
+            ]
+        ].head(14).rename(
+            columns={
+                "date_label": "日期",
+                "active_buy": "主动买入",
+                "passive_direct": "被动直贴",
+                "passive_transfer_commercial": "被动商票转贴",
+                "transfer_sell": "转贴卖出",
+                "balance": "期末余额",
+                "daily_total_return": "当日收益",
+            }
+        )
+        st.dataframe(
+            preview.style.format(
+                {
+                    "主动买入": dynamic_number,
+                    "被动直贴": dynamic_number,
+                    "被动商票转贴": dynamic_number,
+                    "转贴卖出": dynamic_number,
+                    "期末余额": dynamic_number,
+                    "当日收益": dynamic_number,
+                }
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+
+
+def render_future_route_chart(d: pd.DataFrame) -> None:
+    if alt is None:
+        st.line_chart(d.set_index("date")[["balance", "cum_total_return"]])
+        return
+    balance_line = (
+        alt.Chart(d)
+        .mark_line(color=JADE, strokeWidth=3)
+        .encode(
+            x=alt.X("date:T", axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0)),
+            y=alt.Y("balance:Q", title="余额/亿元", scale=alt.Scale(zero=False)),
+            tooltip=[alt.Tooltip("date:T", title="日期", format="%Y-%m-%d"), alt.Tooltip("balance:Q", title="余额", format=",.2f")],
+        )
+        .properties(height=210)
+    )
+    ops = d[["date", "active_buy", "passive_direct", "passive_transfer_commercial", "transfer_sell"]].melt(
+        "date", var_name="operation", value_name="amount"
+    )
+    ops["operation"] = ops["operation"].map(
+        {
+            "active_buy": "主动买入",
+            "passive_direct": "被动直贴",
+            "passive_transfer_commercial": "被动商票转贴",
+            "transfer_sell": "转贴卖出",
+        }
+    )
+    ops.loc[ops["operation"].eq("转贴卖出"), "amount"] *= -1
+    bars = (
+        alt.Chart(ops)
+        .mark_bar()
+        .encode(
+            x=alt.X("date:T", axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0)),
+            y=alt.Y("amount:Q", title="买入为正/卖出为负"),
+            color=alt.Color(
+                "operation:N",
+                scale=alt.Scale(range=[BLUE, JADE, AMBER, RED]),
+                legend=alt.Legend(title=None, columns=2),
+            ),
+            tooltip=[alt.Tooltip("date:T", title="日期", format="%Y-%m-%d"), "operation:N", alt.Tooltip("amount:Q", title="金额", format=",.2f")],
+        )
+        .properties(height=245)
+    )
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#233142", strokeWidth=1.5).encode(y="y:Q")
+    st_altair(alt.vconcat(balance_line, bars + zero).resolve_scale(x="shared"))
+
+
+def render_action_preview(view: pd.DataFrame) -> None:
+    for _, row in view.iterrows():
+        lines = [
+            ("主动买入", row["active_buy"]),
+            ("被动直贴", row["passive_direct"]),
+            ("被动商票转贴", row["passive_transfer_commercial"]),
+            ("转贴卖出", row["transfer_sell"]),
+        ]
+        line_html = "".join(
+            f'<div class="mini-line"><span>{name}</span><strong>{amount_yi(value)}</strong></div>'
+            for name, value in lines
+            if abs(float(value)) > 1e-9
+        )
+        if not line_html:
+            line_html = '<div class="mini-muted">当日无主要交易动作</div>'
+        st.markdown(
+            f"""
+            <div class="mini-card compact">
+              <div class="mini-title">{row['date_label']}</div>
+              {line_html}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
+def render_week_strategy(view: pd.DataFrame) -> None:
+    values = {
+        "主动买入": float(view["active_buy"].sum()),
+        "被动直贴": float(view["passive_direct"].sum()),
+        "被动商票转贴": float(view["passive_transfer_commercial"].sum()),
+        "转贴卖出": float(view["transfer_sell"].sum()),
+        "净增减": float(view["net_operation"].sum()),
+    }
+    st.markdown(
+        '<div class="mini-card">'
+        + "".join(
+            f'<div class="mini-line"><span>{name}</span><strong>{amount_yi(value)}</strong></div>'
+            for name, value in values.items()
+        )
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_clean_income_chart(d: pd.DataFrame) -> None:
+    last = d.iloc[-1]
+    frame = pd.DataFrame(
+        [
+            {"item": "利息收入", "amount": last["cum_interest_income"]},
+            {"item": "买卖价差", "amount": last["cum_spread"]},
+            {"item": "浮盈变化", "amount": last["cum_fv_change"]},
+            {"item": "综合收益", "amount": last["cum_total_return"]},
+        ]
+    )
+    if alt is None:
+        st.dataframe(frame, hide_index=True)
+        return
+    frame["direction"] = frame["amount"].map(lambda value: "正贡献" if value >= 0 else "负贡献")
+    chart = (
+        alt.Chart(frame)
+        .mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5)
+        .encode(
+            x=alt.X("item:N", title=None, sort=None, axis=alt.Axis(labelAngle=0)),
+            y=alt.Y("amount:Q", title="亿元"),
+            color=alt.Color("direction:N", scale=alt.Scale(domain=["正贡献", "负贡献"], range=[JADE, RED]), legend=None),
+            tooltip=["item:N", alt.Tooltip("amount:Q", title="金额", format=",.2f")],
+        )
+        .properties(height=280)
+    )
+    st_altair(chart)
+
+
+def render_future_detail(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.DataFrame) -> None:
+    d = clean_daily_view(daily)
+    f = clean_flow_view(flow)
+    b = clean_balance_view(balance)
+    if d.empty or f.empty:
+        st.warning("未找到策略明细数据。")
+        return
+    st.markdown("## 详细展示")
+    min_day = d["date"].min().date()
+    max_day = d["date"].max().date()
+    filter_cols = st.columns([1.1, 1.6, 1.5, 0.8])
+    start = filter_cols[0].date_input("开始日期", value=min_day, min_value=min_day, max_value=max_day)
+    end = filter_cols[0].date_input("结束日期", value=max_day, min_value=min_day, max_value=max_day)
+    products = sorted(f["product_short"].dropna().unique())
+    selected_products = filter_cols[1].multiselect("产品", products, default=products)
+    tenor_order_values = ["O/N", "1M", "2M", "3M", "4M", "5M", "6M"]
+    available_tenors = [tenor for tenor in tenor_order_values if tenor in set(f["tenor"])]
+    other_tenors = [tenor for tenor in sorted(f["tenor"].dropna().unique()) if tenor not in available_tenors]
+    selected_tenors = filter_cols[2].multiselect("期限", available_tenors + other_tenors, default=available_tenors + other_tenors)
+    grain = filter_cols[3].selectbox("粒度", ["按日", "按周", "按月"], index=0)
+
+    date_mask = (d["date"].dt.date >= start) & (d["date"].dt.date <= end)
+    d_view = d[date_mask].copy()
+    f_view = f[
+        (f["date"].dt.date >= start)
+        & (f["date"].dt.date <= end)
+        & (f["product_short"].isin(selected_products))
+        & (f["tenor"].isin(selected_tenors))
+    ].copy()
+    b_view = b[
+        (b["date"].dt.date >= start)
+        & (b["date"].dt.date <= end)
+        & (b["product_short"].isin(selected_products))
+        & (b["tenor"].isin(selected_tenors))
+    ].copy()
+
+    st.markdown(
+        '<div class="kpi-grid tight">'
+        + metric_tile("当前主要假设", "实际+预测曲线", "直贴加点允许为负，重点领域/风险权重由近30天估计")
+        + metric_tile("区间主动买入", amount_yi(float(d_view["active_buy"].sum())), "最优策略")
+        + metric_tile("区间转贴卖出", amount_yi(float(d_view["transfer_sell"].sum())), "全口径卖出")
+        + metric_tile("区间收益", amount_yi(float(d_view["daily_total_return"].sum())), "经营展示口径")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="chart-card"><h3>具体情况：各产品 / 分期限每日买入、卖出、到期</h3>', unsafe_allow_html=True)
+    render_product_tenor_flow(f_view, grain)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    left, right = st.columns([1.2, 1.0])
+    with left:
+        st.markdown('<div class="chart-card"><h3>资产结构变迁</h3>', unsafe_allow_html=True)
+        render_asset_transition(b_view, grain)
+        st.markdown("</div>", unsafe_allow_html=True)
+    with right:
+        st.markdown('<div class="chart-card"><h3>收益归因</h3>', unsafe_allow_html=True)
+        render_clean_income_chart(d_view if not d_view.empty else d)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown("### 明细表")
+    table = f_view[
+        ["date", "product_short", "tenor", "buy", "sell", "maturity", "buy_rate", "market_rate"]
+    ].rename(
+        columns={
+            "date": "日期",
+            "product_short": "产品",
+            "tenor": "期限",
+            "buy": "买入",
+            "sell": "卖出",
+            "maturity": "到期",
+            "buy_rate": "买入利率",
+            "market_rate": "市场利率",
+        }
+    )
+    table["日期"] = table["日期"].dt.strftime("%y/%m/%d")
+    st.dataframe(
+        table.head(2000).style.format(
+            {
+                "买入": dynamic_number,
+                "卖出": dynamic_number,
+                "到期": dynamic_number,
+                "买入利率": "{:.2f}",
+                "市场利率": "{:.2f}",
+            }
+        ),
+        hide_index=True,
+        width="stretch",
+    )
+
+
+def render_product_tenor_flow(view: pd.DataFrame, grain: str) -> None:
+    if view.empty:
+        st.info("当前筛选条件下没有流量数据。")
+        return
+    data = view.copy()
+    if grain == "按周":
+        data["period"] = data["date"].dt.to_period("W").dt.start_time
+    elif grain == "按月":
+        data["period"] = data["date"].dt.to_period("M").dt.start_time
+    else:
+        data["period"] = data["date"]
+    grouped = data.groupby(["period", "product_short", "tenor"], as_index=False)[["buy", "sell", "maturity"]].sum()
+    long = grouped.melt(["period", "product_short", "tenor"], var_name="action", value_name="amount")
+    long["action"] = long["action"].map({"buy": "买入", "sell": "卖出", "maturity": "到期"})
+    long.loc[long["action"].isin(["卖出", "到期"]), "amount"] *= -1
+    long["legend"] = long["product_short"] + " / " + long["tenor"] + " / " + long["action"]
+    if alt is None:
+        st.dataframe(long, hide_index=True)
+        return
+    chart = (
+        alt.Chart(long)
+        .mark_bar()
+        .encode(
+            x=alt.X("period:T", title=None, axis=alt.Axis(orient="top", format="%y/%m/%d", labelAngle=0)),
+            y=alt.Y("amount:Q", title="亿元"),
+            color=alt.Color("action:N", scale=alt.Scale(domain=["买入", "卖出", "到期"], range=[JADE, RED, AMBER]), legend=alt.Legend(title=None)),
+            column=alt.Column("product_short:N", title=None, header=alt.Header(labelOrient="top")),
+            tooltip=[
+                alt.Tooltip("period:T", title="日期", format="%Y-%m-%d"),
+                "product_short:N",
+                "tenor:N",
+                "action:N",
+                alt.Tooltip("amount:Q", title="金额", format=",.2f"),
+            ],
+        )
+        .properties(height=300)
+        .resolve_scale(y="shared")
+    )
+    st_altair(chart)
+
+
+def render_asset_transition(view: pd.DataFrame, grain: str) -> None:
+    if view.empty:
+        st.info("当前筛选条件下没有资产结构数据。")
+        return
+    data = view.copy()
+    if grain == "按周":
+        data["period"] = data["date"].dt.to_period("W").dt.start_time
+    elif grain == "按月":
+        data["period"] = data["date"].dt.to_period("M").dt.start_time
+    else:
+        data["period"] = data["date"]
+    grouped = data.groupby(["period", "product_short", "tenor"], as_index=False)[["balance", "rwa"]].sum()
+    if alt is None:
+        st.line_chart(grouped.pivot_table(index="period", columns="product_short", values="balance", aggfunc="sum"))
+        return
+    chart = (
+        alt.Chart(grouped)
+        .mark_area(opacity=0.72)
+        .encode(
+            x=alt.X("period:T", title=None, axis=alt.Axis(orient="top", format="%y/%m/%d", labelAngle=0)),
+            y=alt.Y("balance:Q", title="余额/亿元"),
+            color=alt.Color("product_short:N", legend=alt.Legend(title=None, columns=2)),
+            tooltip=[
+                alt.Tooltip("period:T", title="日期", format="%Y-%m-%d"),
+                "product_short:N",
+                "tenor:N",
+                alt.Tooltip("balance:Q", title="余额", format=",.2f"),
+                alt.Tooltip("rwa:Q", title="RWA", format=",.2f"),
+            ],
+        )
+        .properties(height=330)
+    )
+    st_altair(chart)
+
+
+def render_future_console(daily: pd.DataFrame) -> None:
+    st.markdown("## 控制台")
+    tabs = st.tabs(["参数与跑批", "审计下载"])
+    with tabs[0]:
+        render_scenario_page(daily)
+    with tabs[1]:
+        render_audit_page()
+
+
+@st.cache_data(show_spinner=False)
+def load_scenario_rates_cached(db_text: str, file_mtime_ns: int) -> pd.DataFrame:
+    return query_sqlite_cached(
+        db_text,
+        file_mtime_ns,
+        """
+        SELECT scenario_id, as_of_date, path_kind, rate_date, rate_type,
+               tenor, rate_value, source_note
+        FROM scenario_rate_paths
+        ORDER BY scenario_id, path_kind, rate_date, rate_type, tenor
+        """,
+    )
+
+
+@st.cache_data(show_spinner=False)
+def load_actual_strategy_cached(db_text: str, file_mtime_ns: int) -> pd.DataFrame:
+    return query_sqlite_cached(
+        db_text,
+        file_mtime_ns,
+        """
+        SELECT strategy_id, scenario_id, trade_date, trade_type, project_code,
+               source, bill_type, face_value_cents, buy_rate,
+               adjusted_maturity_date, is_key_sector, bill_weight, source_note
+        FROM actual_strategy_trades
+        ORDER BY trade_date
+        LIMIT 200000
+        """,
+    )
+
+
+def render_past_three_strategy(daily: pd.DataFrame) -> None:
+    st.markdown("## 三策略对比")
+    d = clean_daily_view(daily)
+    rates = load_scenario_rates_cached(str(standard_db_path()), mtime_ns(standard_db_path()))
+    actual = load_actual_strategy_cached(str(standard_db_path()), mtime_ns(standard_db_path()))
+    actual_amount = 0.0
+    if not actual.empty:
+        actual_amount = float(actual["face_value_cents"].sum()) / 100.0 / YUAN_PER_YI
+    st.markdown(
+        '<div class="kpi-grid">'
+        + metric_tile("事前最优策略", amount_yi(d.iloc[-1]["cum_total_return"] if not d.empty else 0.0), "基于当时未来假设")
+        + metric_tile("事后最优策略", "待跑批", "基于后来实际情况的理论上限")
+        + metric_tile("实际策略", amount_yi(actual_amount), "模拟逐笔流水，待真实流水替换")
+        + metric_tile("情景利率路径", f"{len(rates):,} 行", "actual / forecast 双轨")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.info("这里已经接入数据底座；事后最优策略需要用同一基准日资产底盘和实际路径另跑一次求解后展示。")
+
+
+def render_past_assumption_actual() -> None:
+    st.markdown("## 假设 vs 实际")
+    rates = load_scenario_rates_cached(str(standard_db_path()), mtime_ns(standard_db_path()))
+    actual = load_actual_strategy_cached(str(standard_db_path()), mtime_ns(standard_db_path()))
+    if rates.empty:
+        st.warning("未找到 scenario_rate_paths。")
+        return
+    rates["rate_date"] = pd.to_datetime(rates["rate_date"])
+    rates["rate_percent"] = clean_numeric(rates["rate_value"]) * 100.0
+    selected_type = st.selectbox("利率类型", sorted(rates["rate_type"].unique()))
+    selected_tenors = st.multiselect("期限", sorted(rates[rates["rate_type"].eq(selected_type)]["tenor"].unique()), default=sorted(rates[rates["rate_type"].eq(selected_type)]["tenor"].unique())[:3])
+    view = rates[(rates["rate_type"].eq(selected_type)) & (rates["tenor"].isin(selected_tenors))]
+    if alt is not None:
+        chart = (
+            alt.Chart(view)
+            .mark_line(strokeWidth=2)
+            .encode(
+                x=alt.X("rate_date:T", title=None, axis=alt.Axis(orient="top", format="%y/%m/%d", labelAngle=0)),
+                y=alt.Y("rate_percent:Q", title="利率/%", scale=alt.Scale(zero=False)),
+                color=alt.Color("path_kind:N", title=None, scale=alt.Scale(domain=["actual", "forecast"], range=[JADE, AMBER])),
+                strokeDash=alt.StrokeDash("tenor:N", title="期限"),
+                tooltip=[alt.Tooltip("rate_date:T", title="日期", format="%Y-%m-%d"), "path_kind:N", "tenor:N", alt.Tooltip("rate_percent:Q", title="利率", format=".2f")],
+            )
+            .properties(height=360)
+        )
+        st_altair(chart)
+    else:
+        st.dataframe(view.head(1000), hide_index=True)
+    st.markdown("### 模拟实际策略流水预览")
+    if actual.empty:
+        st.info("未找到 actual_strategy_trades。")
+    else:
+        display = actual.head(500).copy()
+        display["face_value_yi"] = clean_numeric(display["face_value_cents"]) / 100.0 / YUAN_PER_YI
+        st.dataframe(
+            display[["trade_date", "source", "bill_type", "face_value_yi", "buy_rate", "is_key_sector", "bill_weight"]].rename(
+                columns={
+                    "trade_date": "交易日",
+                    "source": "来源",
+                    "bill_type": "票据类型",
+                    "face_value_yi": "票面/亿元",
+                    "buy_rate": "买入利率",
+                    "is_key_sector": "重点领域",
+                    "bill_weight": "风险权重",
+                }
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+
+
+def render_past_attribution() -> None:
+    st.markdown("## 归因复盘")
+    st.markdown(
+        """
+        <div class="note-card">
+        后续复盘会把差异拆成四块：利率预测误差、被动直贴/被动转贴流入误差、
+        执行偏差、约束变化。当前版本先展示假设与实际数据底座，待事后最优跑批后即可计算完整归因。
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def sidebar() -> str:
     st.sidebar.markdown("### 票据司库")
-    st.sidebar.caption("标准答案展示版 · UI v5")
-    page = st.sidebar.radio(
-        "导航",
-        [
-            "票据最优策略模拟驾驶舱",
-            "未来最优策略",
-            "资产结构变迁",
-            "收益归因",
-            "场景与约束",
-            "审计与下载",
-            "实际回溯比对",
-            "使用手册",
-        ],
+    st.sidebar.caption("策略驾驶舱 · UI v6")
+    module = st.sidebar.radio(
+        "业务模块",
+        ["站在现在看未来", "站在过去看现在"],
+        key="ui_module",
     )
+    if module == "站在现在看未来":
+        page = st.sidebar.radio(
+            "页面",
+            ["总览", "详细展示", "控制台"],
+            key="future_page",
+        )
+    else:
+        page = st.sidebar.radio(
+            "页面",
+            ["三策略对比", "假设 vs 实际", "归因复盘"],
+            key="past_page",
+        )
+    route = f"{module} / {page}"
+
     st.sidebar.divider()
     st.sidebar.markdown("#### 跑批任务")
     all_jobs = list_solver_jobs(APP_ROOT / "jobs")
@@ -1850,11 +2600,7 @@ def sidebar() -> str:
         labels = [solver_job_label(job) for job in group_jobs]
         current_dir = str(current_job.job_dir)
         current_index = next(
-            (
-                index
-                for index, job in enumerate(group_jobs)
-                if str(job.job_dir) == current_dir
-            ),
+            (index for index, job in enumerate(group_jobs) if str(job.job_dir) == current_dir),
             0,
         )
         selected_label = st.sidebar.selectbox("结果版本", labels, index=current_index)
@@ -1866,16 +2612,17 @@ def sidebar() -> str:
         st.sidebar.caption(f"情景：`{solver_job_group_key(selected_job)}`")
     else:
         st.sidebar.caption("暂无历史任务，使用默认结果。")
+
     st.sidebar.divider()
     st.sidebar.markdown("#### 数据源")
     st.sidebar.caption(f"报告目录：`{standard_report_dir()}`")
     st.sidebar.caption(f"SQLite：`{standard_db_path()}`")
     st.sidebar.divider()
     st.sidebar.markdown(
-        '<div class="micro">加载策略：L1 每日汇总默认读取；L2 产品期限按页读取；L3 操作明细按需加载。</div>',
+        '<div class="micro">页面只读取已固化结果；长耗时求解继续由后台 MindOpt job 执行。</div>',
         unsafe_allow_html=True,
     )
-    return page
+    return route
 
 
 def main() -> None:
@@ -1887,20 +2634,18 @@ def main() -> None:
     flow = load_flow_by_product_tenor()
     balance = load_balance_by_product_tenor()
 
-    if page == "票据最优策略模拟驾驶舱":
-        render_overview_page(daily, flow, balance)
-    elif page == "未来最优策略":
-        render_strategy_page(daily, flow, balance)
-    elif page == "资产结构变迁":
-        render_asset_page(balance)
-    elif page == "收益归因":
-        render_pnl_page(daily)
-    elif page == "场景与约束":
-        render_scenario_page(daily)
-    elif page == "审计与下载":
-        render_audit_page()
-    elif page == "实际回溯比对":
-        render_retro_page(daily)
+    if page == "站在现在看未来 / 总览":
+        render_future_overview(daily, flow, balance)
+    elif page == "站在现在看未来 / 详细展示":
+        render_future_detail(daily, flow, balance)
+    elif page == "站在现在看未来 / 控制台":
+        render_future_console(daily)
+    elif page == "站在过去看现在 / 三策略对比":
+        render_past_three_strategy(daily)
+    elif page == "站在过去看现在 / 假设 vs 实际":
+        render_past_assumption_actual()
+    elif page == "站在过去看现在 / 归因复盘":
+        render_past_attribution()
     else:
         render_manual_page()
 
