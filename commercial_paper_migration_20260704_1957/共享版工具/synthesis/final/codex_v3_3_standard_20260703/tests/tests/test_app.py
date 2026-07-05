@@ -27,20 +27,23 @@ class StreamlitAppTests(unittest.TestCase):
             self.assertIn("future-overview-grid", overview_html)
             self.assertIn("future-section route-section", overview_html)
             self.assertIn("future-section income-section", overview_html)
+            self.assertIn("基准日平均利率", overview_html)
+            self.assertIn("目标日 RWA", overview_html)
+            self.assertIn("目标日平均利率", overview_html)
             self.assertIn("income-card-grid", overview_html)
+            self.assertIn("income-card-main", overview_html)
+            self.assertIn("票据利息收入", overview_html)
+            self.assertIn("票据买卖价差", overview_html)
+            self.assertIn("票据利息支出", overview_html)
+            self.assertIn("票据浮盈变化", overview_html)
+            self.assertIn("资金利息收入", overview_html)
+            self.assertIn("资金利息支出", overview_html)
             self.assertIn("综合收益", overview_html)
-            self.assertIn("daily-action-section", overview_html)
-            self.assertIn("默认图表，可切换表格", overview_html)
             self.assertIn('div[data-testid="stVegaLiteChart"] svg', overview_html)
             self.assertNotIn('<div class="chart-card"><h3>未来经营路线总览</h3>', overview_html)
             self.assertNotIn('<div class="chart-card"><h3>收益情况</h3>', overview_html)
-            daily_action_radio = next(
-                item for item in app.radio if item.label == "未来每天怎么做展示方式"
-            )
-            self.assertEqual(daily_action_radio.value, "图表")
-            daily_action_radio.set_value("表格").run()
-            self.assertEqual(len(app.exception), 0)
-            self.assertGreaterEqual(len(app.dataframe), 1)
+            self.assertNotIn("未来每天怎么做", overview_html)
+            self.assertFalse(any(item.label == "未来每天怎么做展示方式" for item in app.radio))
 
     def test_future_detail_page_renders(self):
         with tempfile.TemporaryDirectory() as directory:

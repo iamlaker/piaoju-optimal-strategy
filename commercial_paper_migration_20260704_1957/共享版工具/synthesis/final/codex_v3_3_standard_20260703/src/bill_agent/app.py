@@ -1067,19 +1067,19 @@ def inject_css() -> None:
         }}
         .kpi-grid {{
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-            gap: .72rem;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: .58rem;
             margin: .72rem 0 .95rem 0;
         }}
         .kpi-grid.tight {{
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         }}
         .kpi-tile {{
-            min-height: 104px;
+            min-height: 82px;
             border: 1px solid #e4e9ed;
             background: linear-gradient(145deg, rgba(255,255,255,1), rgba(250,252,253,.96));
             border-radius: 14px;
-            padding: .76rem .82rem;
+            padding: .66rem .74rem;
             box-shadow: 0 10px 26px rgba(31,41,55,.052);
             overflow: hidden;
         }}
@@ -1091,7 +1091,7 @@ def inject_css() -> None:
         .kpi-value {{
             color: {JADE};
             font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif;
-            font-size: 1.42rem;
+            font-size: 1.3rem;
             font-weight: 850;
             line-height: 1.2;
             margin-top: .2rem;
@@ -1123,21 +1123,32 @@ def inject_css() -> None:
         }}
         .income-card-grid {{
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            grid-template-columns: minmax(190px, .85fr) minmax(0, 2.4fr);
             gap: .72rem;
             margin-bottom: .8rem;
+        }}
+        .income-card-side-grid {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: .72rem;
         }}
         .income-card {{
             border: 1px solid #e4e9ed;
             background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(250,252,253,.95));
             border-radius: 14px;
-            padding: .78rem .86rem;
+            padding: .74rem .78rem;
             min-height: 96px;
             box-shadow: 0 10px 24px rgba(31,41,55,.05);
         }}
         .income-card.primary {{
             border-color: rgba(79,154,119,.32);
             background: linear-gradient(145deg, rgba(255,255,255,1), rgba(242,248,245,.96));
+        }}
+        .income-card-main {{
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
         }}
         .income-label {{
             color: #778195;
@@ -1154,6 +1165,9 @@ def inject_css() -> None:
             word-break: break-word;
         }}
         .income-card.primary .income-value {{ color: {JADE}; }}
+        .income-card:not(.primary) .income-value {{
+            font-size: 1.12rem;
+        }}
         .income-note {{
             color: #667085;
             font-size: .75rem;
@@ -1167,6 +1181,12 @@ def inject_css() -> None:
         @media (max-width: 920px) {{
             .new-hero {{
                 grid-template-columns: 1fr;
+            }}
+            .income-card-grid {{
+                grid-template-columns: 1fr;
+            }}
+            .income-card-side-grid {{
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
             }}
             .status-stack {{
                 grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -2041,7 +2061,10 @@ def clean_daily_view(daily: pd.DataFrame) -> pd.DataFrame:
             "cum_interest_income": clean_numeric(daily.iloc[:, 20]),
             "cum_spread": clean_numeric(daily.iloc[:, 21]),
             "cum_fv_change": clean_numeric(daily.iloc[:, 22]),
+            "cum_cash_interest_income": clean_numeric(daily.iloc[:, 23]),
+            "cum_cash_interest_expense": clean_numeric(daily.iloc[:, 24]),
             "cum_total_return": clean_numeric(daily.iloc[:, 25]),
+            "cum_bill_interest_expense": clean_numeric(daily.iloc[:, 26]),
             "daily_total_return": clean_numeric(daily.iloc[:, 27]),
         }
     )
@@ -2133,13 +2156,30 @@ def baseline_metric_values(baseline: dict[str, float | str]) -> dict[str, float]
 
 
 def metric_tile(label: str, value: str, note: str = "") -> str:
+    note_html = f'<div class="kpi-note">{note}</div>' if note else ""
     return (
         '<div class="kpi-tile">'
         f'<div class="kpi-label">{label}</div>'
         f'<div class="kpi-value">{value}</div>'
-        f'<div class="kpi-note">{note}</div>'
+        f'{note_html}'
         '</div>'
     )
+
+
+def weighted_average_rate_for_day(balance: pd.DataFrame, target_day: date | None = None) -> float | None:
+    if balance.empty:
+        return None
+    if target_day is None:
+        target_day = balance["date"].max().date()
+    view = balance[balance["date"].dt.date == target_day].copy()
+    if view.empty:
+        return None
+    weights = clean_numeric(view["balance"]).fillna(0.0)
+    rates = clean_numeric(view["avg_rate"]).fillna(0.0)
+    total_weight = float(weights.sum())
+    if abs(total_weight) < 1e-9:
+        return None
+    return float((rates * weights).sum() / total_weight)
 
 
 def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.DataFrame) -> None:
@@ -2157,9 +2197,11 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
     baseline_values = baseline_metric_values(baseline)
     last = d.iloc[-1]
     terminal_rwa_value = 0.0
+    terminal_avg_rate = None
     if not b.empty:
         latest_balance = b[b["date"].dt.date == b["date"].max().date()]
         terminal_rwa_value = float(latest_balance["rwa"].sum())
+        terminal_avg_rate = weighted_average_rate_for_day(b, b["date"].max().date())
 
     st.markdown(
         f"""
@@ -2181,12 +2223,12 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
     )
     st.markdown(
         '<div class="kpi-grid">'
-        + metric_tile("基准日余额", amount_yi(baseline_values["balance"]), "静态底盘")
-        + metric_tile("基准日 RWA", amount_yi(baseline_values["rwa"]), "表内风险加权资产")
-        + metric_tile("目标日余额", amount_yi(last["balance"]), "策略路径终点")
-        + metric_tile("综合收益", amount_yi(last["cum_total_return"]), version)
-        + metric_tile("期末 RWA", amount_yi(terminal_rwa_value), "简化口径")
-        + metric_tile("平均利率", pct(baseline_values["avg_rate"]), "基准日加权")
+        + metric_tile("基准日余额", amount_yi(baseline_values["balance"]))
+        + metric_tile("基准日 RWA", amount_yi(baseline_values["rwa"]))
+        + metric_tile("基准日平均利率", pct(baseline_values["avg_rate"]))
+        + metric_tile("目标日余额", amount_yi(last["balance"]))
+        + metric_tile("目标日 RWA", amount_yi(terminal_rwa_value))
+        + metric_tile("目标日平均利率", pct(terminal_avg_rate))
         + "</div>",
         unsafe_allow_html=True,
     )
@@ -2206,56 +2248,6 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
     st.markdown('<section class="future-section income-section"><h3>收益情况</h3></section>', unsafe_allow_html=True)
     render_income_cards(d)
 
-    st.markdown('<section class="future-section daily-action-section"><h3>未来每天怎么做</h3></section>', unsafe_allow_html=True)
-    st.markdown('<div class="daily-action-toolbar">默认图表，可切换表格</div>', unsafe_allow_html=True)
-    with st.container():
-        preview = d[
-            [
-                "date_label",
-                "date",
-                "active_buy",
-                "passive_direct",
-                "passive_transfer_commercial",
-                "transfer_sell",
-                "balance",
-                "daily_total_return",
-            ]
-        ].head(14)
-        action_view = st.radio(
-            "未来每天怎么做展示方式",
-            ["图表", "表格"],
-            horizontal=True,
-            label_visibility="collapsed",
-            key="future_daily_action_view",
-        )
-        if action_view == "表格":
-            table_preview = preview.rename(
-                columns={
-                    "date_label": "日期",
-                    "active_buy": "主动买入",
-                    "passive_direct": "被动直贴",
-                    "passive_transfer_commercial": "被动商票转贴",
-                    "transfer_sell": "转贴卖出",
-                    "balance": "期末余额",
-                    "daily_total_return": "当日收益",
-                }
-            ).drop(columns=["date"])
-            st.dataframe(
-                table_preview.style.format(
-                    {
-                        "主动买入": dynamic_number,
-                        "被动直贴": dynamic_number,
-                        "被动商票转贴": dynamic_number,
-                        "转贴卖出": dynamic_number,
-                        "期末余额": dynamic_number,
-                        "当日收益": dynamic_number,
-                    }
-                ),
-                hide_index=True,
-                width="stretch",
-            )
-        else:
-            render_daily_action_chart(preview)
     st.markdown("</div>", unsafe_allow_html=True)
 
 
@@ -2357,24 +2349,36 @@ def render_week_strategy(view: pd.DataFrame) -> None:
 
 def render_income_cards(d: pd.DataFrame) -> None:
     last = d.iloc[-1]
+    main_card = (
+        '<div class="income-card primary income-card-main">'
+        '<div class="income-label">综合收益</div>'
+        f'<div class="income-value">{amount_yi(float(last["cum_total_return"]))}</div>'
+        '</div>'
+    )
     rows = [
-        ("综合收益", last["cum_total_return"], "收益测算期累计", "primary"),
-        ("利息收入", last["cum_interest_income"], "持有票据利息"),
-        ("买卖价差", last["cum_spread"], "转贴买卖价差"),
-        ("浮盈变化", last["cum_fv_change"], "估值变动贡献"),
+        ("票据利息收入", last["cum_interest_income"]),
+        ("票据买卖价差", last["cum_spread"]),
+        ("票据利息支出", last["cum_bill_interest_expense"]),
+        ("票据浮盈变化", last["cum_fv_change"]),
+        ("资金利息收入", last["cum_cash_interest_income"]),
+        ("资金利息支出", last["cum_cash_interest_expense"]),
     ]
     cards = []
-    for row in rows:
-        label, value, note = row[:3]
-        extra_class = f" {row[3]}" if len(row) > 3 else ""
+    for label, value in rows:
         cards.append(
-            f'<div class="income-card{extra_class}">'
+            '<div class="income-card">'
             f'<div class="income-label">{label}</div>'
             f'<div class="income-value">{amount_yi(float(value))}</div>'
-            f'<div class="income-note">{note}</div>'
             '</div>'
         )
-    st.markdown('<div class="income-card-grid">' + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown(
+        '<div class="income-card-grid">'
+        + main_card
+        + '<div class="income-card-side-grid">'
+        + "".join(cards)
+        + "</div></div>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_daily_action_chart(view: pd.DataFrame) -> None:
