@@ -23,6 +23,12 @@ class StreamlitAppTests(unittest.TestCase):
             self.assertTrue(
                 any("票据策略驾驶舱" in item.value for item in app.markdown)
             )
+            overview_html = "\n".join(str(item.value) for item in app.markdown)
+            self.assertIn("future-overview-grid", overview_html)
+            self.assertIn("future-section route-section", overview_html)
+            self.assertIn("future-section income-section", overview_html)
+            self.assertNotIn('<div class="chart-card"><h3>未来经营路线总览</h3>', overview_html)
+            self.assertNotIn('<div class="chart-card"><h3>收益情况</h3>', overview_html)
 
     def test_future_detail_page_renders(self):
         with tempfile.TemporaryDirectory() as directory:

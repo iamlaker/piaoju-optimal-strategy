@@ -751,7 +751,7 @@ def st_altair(chart: "alt.Chart", fallback: pd.DataFrame | None = None) -> None:
         else:
             st.info("当前环境缺少 Altair，无法渲染图表。")
         return
-    st.altair_chart(chart_config(chart), width="stretch")
+    st.altair_chart(chart_config(chart), use_container_width=True)
 
 
 def rate_balance_chart(daily: pd.DataFrame, rates: pd.DataFrame) -> None:
@@ -858,15 +858,32 @@ def inject_css() -> None:
             --red: {RED};
         }}
         .stApp {{ background: var(--paper); color: var(--ink); }}
-        .block-container {{ max-width: 1540px; padding-top: 1.1rem; padding-bottom: 2rem; }}
-        #MainMenu, footer, header [data-testid="stToolbar"], .stDeployButton {{ visibility: hidden; display: none; }}
+        .block-container {{ max-width: 1540px; padding-top: .35rem; padding-bottom: 2rem; }}
+        #MainMenu,
+        footer,
+        header[data-testid="stHeader"],
+        header [data-testid="stToolbar"],
+        div[data-testid="stDecoration"],
+        .stDeployButton {{
+            visibility: hidden;
+            display: none;
+            height: 0;
+        }}
         section[data-testid="stSidebar"] {{
             background:
               linear-gradient(180deg, #f8fafb 0%, #eef2f3 100%),
               repeating-linear-gradient(0deg, rgba(20,32,51,.035) 0, rgba(20,32,51,.035) 1px, transparent 1px, transparent 28px);
             border-right: 1px solid #dfe5ea;
+            min-width: 18rem;
         }}
         section[data-testid="stSidebar"] * {{ color: #142033 !important; }}
+        div[data-testid="stHorizontalBlock"] {{ gap: 1rem; }}
+        div[data-testid="column"] {{ min-width: 0 !important; }}
+        div[data-testid="stVegaLiteChart"],
+        div[data-testid="stVegaLiteChart"] > div {{
+            max-width: 100%;
+            overflow: hidden;
+        }}
         h1, h2, h3 {{ letter-spacing: -0.035em; color: var(--ink); }}
         h1 {{ font-size: 2.05rem !important; font-weight: 850 !important; }}
         h2 {{ font-size: 1.28rem !important; margin-top: 1.2rem !important; }}
@@ -1083,6 +1100,20 @@ def inject_css() -> None:
             padding-top: .54rem;
             padding-bottom: .54rem;
         }}
+        .future-overview-grid {{
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1rem;
+        }}
+        .future-section {{
+            min-width: 0;
+            margin: .3rem 0 1rem 0;
+        }}
+        .future-section h3 {{
+            margin: .15rem 0 .65rem 0 !important;
+            font-size: 1.18rem !important;
+            line-height: 1.25;
+        }}
         @media (max-width: 920px) {{
             .new-hero {{
                 grid-template-columns: 1fr;
@@ -1093,6 +1124,15 @@ def inject_css() -> None:
             .block-container {{
                 padding-left: .75rem;
                 padding-right: .75rem;
+            }}
+        }}
+        @media (max-width: 1180px) {{
+            div[data-testid="stHorizontalBlock"] {{
+                flex-wrap: wrap;
+            }}
+            div[data-testid="column"] {{
+                flex: 1 1 420px !important;
+                width: 100% !important;
             }}
         }}
         @media (max-width: 620px) {{
@@ -2101,24 +2141,23 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
         unsafe_allow_html=True,
     )
 
-    left, right = st.columns([1.58, 1.0])
-    with left:
-        st.markdown('<div class="chart-card"><h3>未来经营路线总览</h3>', unsafe_allow_html=True)
-        render_future_route_chart(d)
-        st.markdown("</div>", unsafe_allow_html=True)
-    with right:
+    st.markdown('<div class="future-overview-grid">', unsafe_allow_html=True)
+    st.markdown('<section class="future-section route-section"><h3>未来经营路线总览</h3></section>', unsafe_allow_html=True)
+    render_future_route_chart(d)
+
+    top_left, top_right = st.columns([1.0, 1.0])
+    with top_left:
         st.markdown("### 最近 3 天交易策略")
         render_action_preview(d.head(3))
+    with top_right:
         st.markdown("### 本周经营策略")
         render_week_strategy(d.head(7))
 
-    bottom_left, bottom_right = st.columns([0.9, 1.35])
-    with bottom_left:
-        st.markdown('<div class="chart-card"><h3>收益情况</h3>', unsafe_allow_html=True)
-        render_clean_income_chart(d)
-        st.markdown("</div>", unsafe_allow_html=True)
-    with bottom_right:
-        st.markdown("### 未来每天怎么做")
+    st.markdown('<section class="future-section income-section"><h3>收益情况</h3></section>', unsafe_allow_html=True)
+    render_clean_income_chart(d)
+
+    st.markdown('<section class="future-section daily-action-section"><h3>未来每天怎么做</h3></section>', unsafe_allow_html=True)
+    with st.container():
         preview = d[
             [
                 "date_label",
@@ -2154,6 +2193,7 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
             hide_index=True,
             width="stretch",
         )
+    st.markdown("</div>", unsafe_allow_html=True)
 
 
 def render_future_route_chart(d: pd.DataFrame) -> None:
