@@ -858,7 +858,10 @@ def inject_css() -> None:
             --red: {RED};
         }}
         .stApp {{ background: var(--paper); color: var(--ink); }}
-        .block-container {{ max-width: 1540px; padding-top: .35rem; padding-bottom: 2rem; }}
+        .block-container {{
+            max-width: 1540px;
+            padding: .35rem clamp(.75rem, 1.6vw, 1.35rem) 2rem clamp(.75rem, 1.6vw, 1.35rem);
+        }}
         #MainMenu,
         footer,
         header[data-testid="stHeader"],
@@ -883,6 +886,10 @@ def inject_css() -> None:
         div[data-testid="stVegaLiteChart"] > div {{
             max-width: 100%;
             overflow: hidden;
+        }}
+        div[data-testid="stVegaLiteChart"] svg {{
+            max-width: 100%;
+            height: auto;
         }}
         h1, h2, h3 {{ letter-spacing: -0.035em; color: var(--ink); }}
         h1 {{ font-size: 2.05rem !important; font-weight: 850 !important; }}
@@ -1113,6 +1120,49 @@ def inject_css() -> None:
             margin: .15rem 0 .65rem 0 !important;
             font-size: 1.18rem !important;
             line-height: 1.25;
+        }}
+        .income-card-grid {{
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: .72rem;
+            margin-bottom: .8rem;
+        }}
+        .income-card {{
+            border: 1px solid #e4e9ed;
+            background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(250,252,253,.95));
+            border-radius: 14px;
+            padding: .78rem .86rem;
+            min-height: 96px;
+            box-shadow: 0 10px 24px rgba(31,41,55,.05);
+        }}
+        .income-card.primary {{
+            border-color: rgba(79,154,119,.32);
+            background: linear-gradient(145deg, rgba(255,255,255,1), rgba(242,248,245,.96));
+        }}
+        .income-label {{
+            color: #778195;
+            font-size: .76rem;
+            font-weight: 720;
+        }}
+        .income-value {{
+            color: #17202d;
+            font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif;
+            font-size: 1.34rem;
+            font-weight: 850;
+            line-height: 1.2;
+            margin-top: .24rem;
+            word-break: break-word;
+        }}
+        .income-card.primary .income-value {{ color: {JADE}; }}
+        .income-note {{
+            color: #667085;
+            font-size: .75rem;
+            margin-top: .22rem;
+        }}
+        .daily-action-toolbar {{
+            color: #667085;
+            font-size: .82rem;
+            margin: -.5rem 0 .25rem 0;
         }}
         @media (max-width: 920px) {{
             .new-hero {{
@@ -2154,13 +2204,15 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
         render_week_strategy(d.head(7))
 
     st.markdown('<section class="future-section income-section"><h3>收益情况</h3></section>', unsafe_allow_html=True)
-    render_clean_income_chart(d)
+    render_income_cards(d)
 
     st.markdown('<section class="future-section daily-action-section"><h3>未来每天怎么做</h3></section>', unsafe_allow_html=True)
+    st.markdown('<div class="daily-action-toolbar">默认图表，可切换表格</div>', unsafe_allow_html=True)
     with st.container():
         preview = d[
             [
                 "date_label",
+                "date",
                 "active_buy",
                 "passive_direct",
                 "passive_transfer_commercial",
@@ -2168,31 +2220,42 @@ def render_future_overview(daily: pd.DataFrame, flow: pd.DataFrame, balance: pd.
                 "balance",
                 "daily_total_return",
             ]
-        ].head(14).rename(
-            columns={
-                "date_label": "日期",
-                "active_buy": "主动买入",
-                "passive_direct": "被动直贴",
-                "passive_transfer_commercial": "被动商票转贴",
-                "transfer_sell": "转贴卖出",
-                "balance": "期末余额",
-                "daily_total_return": "当日收益",
-            }
+        ].head(14)
+        action_view = st.radio(
+            "未来每天怎么做展示方式",
+            ["图表", "表格"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="future_daily_action_view",
         )
-        st.dataframe(
-            preview.style.format(
-                {
-                    "主动买入": dynamic_number,
-                    "被动直贴": dynamic_number,
-                    "被动商票转贴": dynamic_number,
-                    "转贴卖出": dynamic_number,
-                    "期末余额": dynamic_number,
-                    "当日收益": dynamic_number,
+        if action_view == "表格":
+            table_preview = preview.rename(
+                columns={
+                    "date_label": "日期",
+                    "active_buy": "主动买入",
+                    "passive_direct": "被动直贴",
+                    "passive_transfer_commercial": "被动商票转贴",
+                    "transfer_sell": "转贴卖出",
+                    "balance": "期末余额",
+                    "daily_total_return": "当日收益",
                 }
-            ),
-            hide_index=True,
-            width="stretch",
-        )
+            ).drop(columns=["date"])
+            st.dataframe(
+                table_preview.style.format(
+                    {
+                        "主动买入": dynamic_number,
+                        "被动直贴": dynamic_number,
+                        "被动商票转贴": dynamic_number,
+                        "转贴卖出": dynamic_number,
+                        "期末余额": dynamic_number,
+                        "当日收益": dynamic_number,
+                    }
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            render_daily_action_chart(preview)
     st.markdown("</div>", unsafe_allow_html=True)
 
 
@@ -2204,11 +2267,14 @@ def render_future_route_chart(d: pd.DataFrame) -> None:
         alt.Chart(d)
         .mark_line(color=JADE, strokeWidth=3)
         .encode(
-            x=alt.X("date:T", axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0)),
+            x=alt.X(
+                "date:T",
+                axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0, labelFlush=False),
+            ),
             y=alt.Y("balance:Q", title="余额/亿元", scale=alt.Scale(zero=False)),
             tooltip=[alt.Tooltip("date:T", title="日期", format="%Y-%m-%d"), alt.Tooltip("balance:Q", title="余额", format=",.2f")],
         )
-        .properties(height=210)
+        .properties(height=210, width="container")
     )
     ops = d[["date", "active_buy", "passive_direct", "passive_transfer_commercial", "transfer_sell"]].melt(
         "date", var_name="operation", value_name="amount"
@@ -2226,7 +2292,10 @@ def render_future_route_chart(d: pd.DataFrame) -> None:
         alt.Chart(ops)
         .mark_bar()
         .encode(
-            x=alt.X("date:T", axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0)),
+            x=alt.X(
+                "date:T",
+                axis=alt.Axis(orient="top", title=None, format="%y/%m/%d", labelAngle=0, labelFlush=False),
+            ),
             y=alt.Y("amount:Q", title="买入为正/卖出为负"),
             color=alt.Color(
                 "operation:N",
@@ -2235,10 +2304,10 @@ def render_future_route_chart(d: pd.DataFrame) -> None:
             ),
             tooltip=[alt.Tooltip("date:T", title="日期", format="%Y-%m-%d"), "operation:N", alt.Tooltip("amount:Q", title="金额", format=",.2f")],
         )
-        .properties(height=245)
+        .properties(height=245, width="container")
     )
     zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#233142", strokeWidth=1.5).encode(y="y:Q")
-    st_altair(alt.vconcat(balance_line, bars + zero).resolve_scale(x="shared"))
+    st_altair(alt.vconcat(balance_line, bars + zero).resolve_scale(x="shared").properties(padding={"right": 34}))
 
 
 def render_action_preview(view: pd.DataFrame) -> None:
@@ -2284,6 +2353,77 @@ def render_week_strategy(view: pd.DataFrame) -> None:
         + "</div>",
         unsafe_allow_html=True,
     )
+
+
+def render_income_cards(d: pd.DataFrame) -> None:
+    last = d.iloc[-1]
+    rows = [
+        ("综合收益", last["cum_total_return"], "收益测算期累计", "primary"),
+        ("利息收入", last["cum_interest_income"], "持有票据利息"),
+        ("买卖价差", last["cum_spread"], "转贴买卖价差"),
+        ("浮盈变化", last["cum_fv_change"], "估值变动贡献"),
+    ]
+    cards = []
+    for row in rows:
+        label, value, note = row[:3]
+        extra_class = f" {row[3]}" if len(row) > 3 else ""
+        cards.append(
+            f'<div class="income-card{extra_class}">'
+            f'<div class="income-label">{label}</div>'
+            f'<div class="income-value">{amount_yi(float(value))}</div>'
+            f'<div class="income-note">{note}</div>'
+            '</div>'
+        )
+    st.markdown('<div class="income-card-grid">' + "".join(cards) + "</div>", unsafe_allow_html=True)
+
+
+def render_daily_action_chart(view: pd.DataFrame) -> None:
+    if view.empty:
+        st.info("未来动作数据为空。")
+        return
+    chart_frame = view[["date", "active_buy", "passive_direct", "passive_transfer_commercial", "transfer_sell"]].melt(
+        "date",
+        var_name="operation",
+        value_name="amount",
+    )
+    chart_frame["operation"] = chart_frame["operation"].map(
+        {
+            "active_buy": "主动买入",
+            "passive_direct": "被动直贴",
+            "passive_transfer_commercial": "被动商票转贴",
+            "transfer_sell": "转贴卖出",
+        }
+    )
+    chart_frame.loc[chart_frame["operation"].eq("转贴卖出"), "amount"] *= -1
+    chart_frame = chart_frame[chart_frame["amount"].abs() > 1e-9]
+    if chart_frame.empty:
+        st.info("未来 14 天暂无主要交易动作。")
+        return
+    if alt is None:
+        table = chart_frame.pivot_table(index="date", columns="operation", values="amount", aggfunc="sum").fillna(0)
+        st.bar_chart(table)
+        return
+    bars = (
+        alt.Chart(chart_frame)
+        .mark_bar()
+        .encode(
+            x=alt.X("date:T", axis=alt.Axis(title=None, format="%y/%m/%d", labelAngle=0, labelFlush=False)),
+            y=alt.Y("amount:Q", title="买入为正/卖出为负（亿元）"),
+            color=alt.Color(
+                "operation:N",
+                scale=alt.Scale(range=[BLUE, JADE, AMBER, RED]),
+                legend=alt.Legend(title=None, columns=2),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", title="日期", format="%Y-%m-%d"),
+                "operation:N",
+                alt.Tooltip("amount:Q", title="金额", format=",.2f"),
+            ],
+        )
+        .properties(height=300, width="container")
+    )
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#233142", strokeWidth=1.2).encode(y="y:Q")
+    st_altair(bars + zero)
 
 
 def render_clean_income_chart(d: pd.DataFrame) -> None:
